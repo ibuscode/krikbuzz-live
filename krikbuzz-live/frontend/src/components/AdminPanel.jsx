@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Play, Shield } from "lucide-react";
+import { toast } from "sonner";
 import { api } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import Spinner from "./Spinner";
@@ -21,7 +23,9 @@ export default function AdminPanel({ matchId }) {
         token,
         body: { balls },
       });
-      setMessage(`Simulated ${res.generated ?? balls} balls (latest seq #${res.lastSeq}).`);
+      const text = `Simulated ${res.generated ?? balls} balls (latest seq #${res.lastSeq}).`;
+      setMessage(text);
+      toast.success(text);
     } catch (e) {
       setError(e.message || "Could not simulate balls.");
     } finally {
@@ -32,7 +36,10 @@ export default function AdminPanel({ matchId }) {
   return (
     <section className="card admin-card" aria-label="Admin controls">
       <div className="card-title">
-        <h2>Admin controls</h2>
+        <h2>
+          <Shield size={18} className="card-title-icon" aria-hidden="true" />
+          Admin controls
+        </h2>
         <span className="role-badge">Admin</span>
       </div>
 
@@ -43,7 +50,14 @@ export default function AdminPanel({ matchId }) {
           disabled={busy}
           onClick={() => simulate(6)}
         >
-          {busy ? <Spinner label="Simulating..." /> : "Simulate 6 balls"}
+          {busy ? (
+            <Spinner label="Simulating..." />
+          ) : (
+            <>
+              <Play size={14} aria-hidden="true" />
+              Simulate 6 balls
+            </>
+          )}
         </button>
       </div>
 

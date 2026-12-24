@@ -1,9 +1,12 @@
 import { Link, useNavigate } from "react-router-dom";
+import { Moon, Sun, LogOut, Calendar } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../hooks/useTheme";
 import { MATCH_ID } from "../config";
 
 export default function Header() {
   const { user, logout, isAdmin } = useAuth();
+  const [theme, toggleTheme] = useTheme();
   const navigate = useNavigate();
 
   function handleLogout() {
@@ -23,8 +26,25 @@ export default function Header() {
 
         <nav className="header-nav" aria-label="Main navigation">
           <Link to="/matches" className="nav-link">
-            Matches
+            <Calendar size={16} aria-hidden="true" />
+            <span>Matches</span>
           </Link>
+
+          <button
+            type="button"
+            className="theme-toggle"
+            aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+            aria-pressed={theme === "dark"}
+            title={theme === "dark" ? "Light mode" : "Dark mode"}
+            onClick={toggleTheme}
+          >
+            {theme === "dark" ? (
+              <Sun size={18} aria-hidden="true" />
+            ) : (
+              <Moon size={18} aria-hidden="true" />
+            )}
+          </button>
+
           {user ? (
             <>
               <span className="nav-user">
@@ -32,7 +52,8 @@ export default function Header() {
                 {isAdmin ? <span className="role-badge">Admin</span> : null}
               </span>
               <button type="button" className="btn btn-sm" onClick={handleLogout}>
-                Logout
+                <LogOut size={15} aria-hidden="true" />
+                <span>Logout</span>
               </button>
             </>
           ) : (

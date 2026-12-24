@@ -1,3 +1,13 @@
+import { Radio, Target, Trophy, MessageCircle, Sparkles } from "lucide-react";
+
+const ICONS = {
+  feed: Radio,
+  predict: Target,
+  board: Trophy,
+  chat: MessageCircle,
+  ask: Sparkles,
+};
+
 export default function Tabs({ tabs, active, onChange }) {
   const onKeyDown = (e, index) => {
     let next = null;
@@ -14,9 +24,10 @@ export default function Tabs({ tabs, active, onChange }) {
   };
 
   return (
-    <div role="tablist" aria-label="Match sections" className="tabs-bar mobile-tabs">
+    <nav role="tablist" aria-label="Match sections" className="tabbar">
       {tabs.map((tab, index) => {
         const selected = active === tab.id;
+        const Icon = ICONS[tab.id] ?? Radio;
         return (
           <button
             key={tab.id}
@@ -30,10 +41,11 @@ export default function Tabs({ tabs, active, onChange }) {
             onClick={() => onChange(tab.id)}
             onKeyDown={(e) => onKeyDown(e, index)}
           >
-            {tab.label}
+            <Icon size={21} aria-hidden="true" />
+            <span>{tab.label}</span>
           </button>
         );
       })}
-    </div>
+    </nav>
   );
 }

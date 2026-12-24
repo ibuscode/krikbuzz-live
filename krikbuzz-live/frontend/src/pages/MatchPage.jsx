@@ -1,8 +1,14 @@
-import { useEffect, useReducer, useState, useCallback, useRef } from "react";
+import { lazy, Suspense, useEffect, useMemo, useReducer, useState, useCallback, useRef } from "react";
 import { useParams } from "react-router-dom";
+import { BarChart3, WifiOff } from "lucide-react";
+import { toast } from "sonner";
 import { api } from "../api/client";
+import { useAuth } from "../context/AuthContext";
 import { initialMatch, matchReducer } from "../context/matchReducer";
 import { useMatchSocket } from "../hooks/useMatchSocket";
+import { useSwipe } from "../hooks/useSwipe";
+import { runsPerOver } from "../lib/overs";
+import { celebrate, celebrateRankOne } from "../lib/moments";
 import Scoreboard from "../components/Scoreboard";
 import BallFeed from "../components/BallFeed";
 import Predictions from "../components/Predictions";
@@ -11,10 +17,13 @@ import Chat from "../components/Chat";
 import AskMatch from "../components/AskMatch";
 import AdminPanel from "../components/AdminPanel";
 import Tabs from "../components/Tabs";
+import ConnectionStatus from "../components/ConnectionStatus";
 import ErrorState from "../components/ErrorState";
 
+const RunsChart = lazy(() => import("../components/RunsChart"));
+
 const TABS = [
-  { id: "feed", label: "Feed" },
+  { id: "feed", label: "Live" },
   { id: "predict", label: "Predict" },
   { id: "board", label: "Board" },
   { id: "chat", label: "Chat" },
@@ -51,6 +60,7 @@ function formatUpdatedTime(ts) {
 
 export default function MatchPage() {
   const { id } = useParams();
+  const { user } = useAuth();
   const [state, dispatch] = useReducer(matchReducer, initialMatch);
   const [startSeq, setStartSeq] = useState(null);
   const [activeTab, setActiveTab] = useState("feed");
@@ -60,6 +70,13 @@ export default function MatchPage() {
   const [offlineInfo, setOfflineInfo] = useState(null);
   const [wicketText, setWicketText] = useState("");
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
+  const [compactScore, setCompactScore] = useState(false);
+
+  const heroRef = useRef(null);
+  const seenSeqRef = useRef(null);
+  const prevPointsRef = useRef(null);
+  const prevSocketRef = useRef("connecting");
+  const reconnectToastId = useRef(null);
 
   const notificationsSupported =
     typeof window !== "undefined" && "Notification" in window;
@@ -68,6 +85,21 @@ export default function MatchPage() {
   useEffect(() => {
     notificationsRef.current = notificationsEnabled;
   }, [notificationsEnabled]);
+
+  // Sticky mini scoreboard via IntersectionObserver (no scroll listeners)
+  useEffect(() => {
+    const el = heroRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setCompactScore(false);
+      return;
+    }
+    const io = new IntersectionObserver(
+      ([entry]) => setCompactScore(!entry.isIntersecting),
+      { threshold: 0 }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [state.score !== null]);
 
   const handleWicket = useCallback((ball) => {
     const scoreStr = ball.score ? `${ball.score.runs} for ${ball.score.wickets}` : "";
@@ -96,15 +128,20 @@ export default function MatchPage() {
     if (!notificationsSupported) return;
     if (notificationsEnabled) {
       setNotificationsEnabled(false);
+      toast.info("Wicket alerts turned off");
       return;
     }
     if (Notification.permission === "granted") {
       setNotificationsEnabled(true);
+      toast.success("Wicket alerts turned on");
       return;
     }
     if (Notification.permission !== "denied") {
       const permission = await Notification.requestPermission();
-      if (permission === "granted") setNotificationsEnabled(true);
+      if (permission === "granted") {
+        setNotificationsEnabled(true);
+        toast.success("Wicket alerts turned on");
+      }
     }
   }, [notificationsEnabled, notificationsSupported]);
 
@@ -118,7 +155,9 @@ export default function MatchPage() {
       const from = Math.max(0, (match?.lastSeq ?? 0) - 50);
       const { balls } = await api(`/matches/${encodeURIComponent(id)}/balls?since=${from}`);
       dispatch({ type: "snapshot", match, balls: balls ?? [] });
-      setStartSeq(balls?.at(-1)?.seq ?? match?.lastSeq ?? from);
+      const seq = balls?.at(-1)?.seq ?? match?.lastSeq ?? from;
+      seenSeqRef.current = seq;
+      setStartSeq(seq);
       setOfflineInfo(null);
     } catch (e) {
       const cached = readCache(id);
@@ -154,12 +193,59 @@ export default function MatchPage() {
   useEffect(() => {
     dispatch({ type: "reset" });
     setStartSeq(null);
+    seenSeqRef.current = null;
+    prevPointsRef.current = null;
     loadMatch();
     loadLeaderboard();
     loadChat();
   }, [id, loadMatch, loadLeaderboard, loadChat]);
 
   const socketStatus = useMatchSocket(id, startSeq, dispatch, handleWicket);
+
+  // Toast feedback on disconnect / reconnect recovery
+  useEffect(() => {
+    const prev = prevSocketRef.current;
+    if (socketStatus === "reconnecting" && prev !== "reconnecting") {
+      reconnectToastId.current = toast.warning("Reconnecting...", { duration: Infinity });
+    } else if (socketStatus === "live" && (prev === "reconnecting" || prev === "offline")) {
+      if (reconnectToastId.current != null) {
+        toast.dismiss(reconnectToastId.current);
+        reconnectToastId.current = null;
+      }
+      toast.success("Back online, caught up", { duration: 2200 });
+    }
+    prevSocketRef.current = socketStatus;
+  }, [socketStatus]);
+
+  // Replay-guarded boundary/wicket celebrations (latest ball only)
+  const lastBall = state.balls.at(-1) ?? null;
+  useEffect(() => {
+    if (!lastBall || seenSeqRef.current === null) return;
+    if (lastBall.seq <= seenSeqRef.current) return;
+    seenSeqRef.current = lastBall.seq;
+    celebrate(lastBall);
+  }, [lastBall?.seq]);
+
+  // Points earned toast & rank-1 celebration
+  const myEntry = useMemo(
+    () =>
+      user
+        ? state.leaderboard.find((r) => r.userId === user.id || r.name === user.name) ?? null
+        : null,
+    [state.leaderboard, user]
+  );
+
+  useEffect(() => {
+    if (!myEntry) return;
+    if (prevPointsRef.current !== null && myEntry.points > prevPointsRef.current) {
+      const gained = myEntry.points - prevPointsRef.current;
+      toast.success(`+${gained} points`);
+      if (myEntry.rank === 1) {
+        celebrateRankOne();
+      }
+    }
+    prevPointsRef.current = myEntry.points;
+  }, [myEntry]);
 
   // Persist lightweight offline scorecard snapshot (last ~50 balls)
   useEffect(() => {
@@ -172,20 +258,58 @@ export default function MatchPage() {
     });
   }, [id, state.loaded, state.match, state.score, state.balls]);
 
-  const lastBall = state.balls.at(-1) ?? null;
   const recentBalls = state.balls.slice(-6);
+  const activeInnings = lastBall?.innings ?? state.match?.innings;
+  const chartData = useMemo(
+    () => runsPerOver(state.balls, activeInnings),
+    [state.balls, activeInnings]
+  );
+
   const showOfflineBanner = socketStatus === "offline" || offlineInfo !== null;
   const offlineTime = formatUpdatedTime(offlineInfo?.updatedAt);
 
+  const stepTab = useCallback((delta) => {
+    setActiveTab((current) => {
+      const idx = TABS.findIndex((t) => t.id === current);
+      if (idx === -1) return current;
+      return TABS[(idx + delta + TABS.length) % TABS.length].id;
+    });
+  }, []);
+
+  const swipeHandlers = useSwipe(
+    () => stepTab(1),
+    () => stepTab(-1)
+  );
+
+  const batting = state.match?.battingTeam || state.match?.teamA || "";
+  const bowling = state.match?.bowlingTeam || state.match?.teamB || "";
+  const shortTeams = batting && bowling ? `${batting} v ${bowling}` : "Live Match";
+
   return (
-    <div className="page">
+    <div className="page" {...swipeHandlers}>
       <h1 className="visually-hidden">
         {state.match ? `${state.match.teamA} vs ${state.match.teamB}` : `Match ${id}`}
       </h1>
 
+      {compactScore && state.score ? (
+        <div className="mini-score" role="status" aria-label="Compact scoreboard">
+          <div className="mini-score-left">
+            <span className="mini-score-teams">{shortTeams}</span>
+            <span className="mini-score-num">
+              {state.score.runs}/{state.score.wickets}
+            </span>
+            <span className="mini-score-meta">{state.score.overs} ov</span>
+          </div>
+          <ConnectionStatus status={socketStatus} />
+        </div>
+      ) : null}
+
       {showOfflineBanner ? (
-        <div className="offline-banner" role="status" aria-live="polite">
-          Offline{offlineTime ? `. Last updated ${offlineTime}` : ". Showing last known score."}
+        <div className="status-banner" role="status" aria-live="polite">
+          <WifiOff size={18} aria-hidden="true" />
+          <span>
+            Offline{offlineTime ? `. Last updated ${offlineTime}` : ". Showing last known score."}
+          </span>
         </div>
       ) : null}
 
@@ -200,29 +324,43 @@ export default function MatchPage() {
 
       <div className="match-layout">
         <div className="match-primary">
-          <div className="scoreboard-sticky">
-            <Scoreboard
-              match={state.match}
-              score={state.score}
-              status={socketStatus}
-              recent={recentBalls}
-              lastWicketAnnouncement={wicketText}
-              notificationsSupported={notificationsSupported}
-              notificationsEnabled={notificationsEnabled}
-              onToggleNotifications={toggleNotifications}
-            />
-          </div>
+          <Scoreboard
+            match={state.match}
+            score={state.score}
+            status={socketStatus}
+            recent={recentBalls}
+            balls={state.balls}
+            lastWicketAnnouncement={wicketText}
+            notificationsSupported={notificationsSupported}
+            notificationsEnabled={notificationsEnabled}
+            onToggleNotifications={toggleNotifications}
+            heroRef={heroRef}
+          />
 
           <AdminPanel matchId={id} />
-
-          <Tabs tabs={TABS} active={activeTab} onChange={setActiveTab} />
 
           <div
             role="tabpanel"
             id="panel-feed"
             aria-labelledby="tab-feed"
             className={`desktop-primary-panel ${activeTab === "feed" ? "" : "panel-hidden"}`}
+            style={{ display: activeTab === "feed" ? "grid" : undefined, gap: 16 }}
           >
+            {state.loaded && chartData.length > 0 ? (
+              <section className="card" aria-label="Runs per over chart" style={{ marginBottom: 16 }}>
+                <div className="card-title">
+                  <h2>
+                    <BarChart3 size={18} className="card-title-icon" aria-hidden="true" />
+                    Runs per over
+                  </h2>
+                  <span className="card-pill">Innings {activeInnings ?? 1}</span>
+                </div>
+                <Suspense fallback={<div className="skeleton skeleton-chart" />}>
+                  <RunsChart data={chartData} />
+                </Suspense>
+              </section>
+            ) : null}
+
             <BallFeed
               balls={state.balls}
               commentary={state.commentary}
@@ -240,7 +378,7 @@ export default function MatchPage() {
             aria-labelledby="tab-predict"
             className={activeTab === "predict" ? "" : "panel-hidden"}
           >
-            <Predictions matchId={id} last={lastBall} />
+            <Predictions matchId={id} last={lastBall} myEntry={myEntry} />
           </div>
 
           <div
@@ -282,6 +420,8 @@ export default function MatchPage() {
           </div>
         </div>
       </div>
+
+      <Tabs tabs={TABS} active={activeTab} onChange={setActiveTab} />
     </div>
   );
 }

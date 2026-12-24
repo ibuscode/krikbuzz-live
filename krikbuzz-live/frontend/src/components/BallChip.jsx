@@ -27,9 +27,11 @@ export function ballVariant(ball) {
 export default function BallChip({ ball }) {
   const label = formatBallLabel(ball);
   const variant = ballVariant(ball);
+  const prefix =
+    ball.over !== undefined && ball.ball !== undefined ? `Ball ${ball.over}.${ball.ball}: ` : "";
   const described = ball.wicket
-    ? `Wicket${ball.dismissal ? `, ${ball.dismissal}` : ""}`
-    : `${label} run${ball.runs === 1 ? "" : "s"}`;
+    ? `${prefix}Wicket${ball.dismissal ? `, ${ball.dismissal}` : ""}`
+    : `${prefix}${label} run${ball.runs === 1 ? "" : "s"}`;
 
   return (
     <li className={`ball-chip ball-chip--${variant}`} title={described} aria-label={described}>

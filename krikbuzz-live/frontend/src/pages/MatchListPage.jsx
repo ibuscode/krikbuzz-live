@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
+import { ChevronRight } from "lucide-react";
 import { api } from "../api/client";
 import EmptyState from "../components/EmptyState";
 import ErrorState from "../components/ErrorState";
@@ -28,7 +29,12 @@ export default function MatchListPage() {
 
   return (
     <div className="page">
-      <h1 style={{ fontSize: "1.4rem", marginBottom: 16 }}>Matches</h1>
+      <div className="page-heading">
+        <h1>Matches</h1>
+        {loaded && matches.length > 0 ? (
+          <span className="card-pill">{matches.length} live</span>
+        ) : null}
+      </div>
 
       {error ? (
         <ErrorState message={error.message || "Could not load matches."} onRetry={load} />
@@ -39,30 +45,44 @@ export default function MatchListPage() {
         </div>
       ) : matches.length === 0 ? (
         <section className="card">
-          <EmptyState title="No matches available" description="Check back shortly." />
+          <EmptyState
+            icon="stumps"
+            title="No matches available"
+            description="Check back shortly for live cricket action."
+          />
         </section>
       ) : (
         <div className="match-grid">
           {matches.map((m) => (
             <Link key={m.id} to={`/match/${m.id}`} className="match-card-link">
               <article className="card">
-                <div className="score-top">
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "flex-start",
+                    gap: 12,
+                  }}
+                >
                   <div>
-                    <p className="score-teams">
+                    <p className="match-card-teams">
                       {m.teamA} vs {m.teamB}
                     </p>
-                    <p className="score-main" style={{ fontSize: "1.6rem" }}>
+                    <p className="match-card-score num">
                       {m.score?.runs ?? 0}/{m.score?.wickets ?? 0}
                     </p>
-                    <p className="score-meta">
+                    <p className="muted num" style={{ fontSize: "0.88rem", margin: 0 }}>
                       Overs {m.score?.overs ?? "0.0"} &middot; RR{" "}
                       {Number(m.score?.runRate ?? 0).toFixed(2)}
                     </p>
                   </div>
-                  <span className="conn-badge conn-live">
-                    <span className="conn-dot" aria-hidden="true" />
-                    <span>{m.status || "LIVE"}</span>
-                  </span>
+                  <div style={{ display: "grid", justifyItems: "end", gap: 10 }}>
+                    <span className="conn-badge conn-live">
+                      <span className="conn-dot" aria-hidden="true" />
+                      <span>{m.status || "LIVE"}</span>
+                    </span>
+                    <ChevronRight size={18} className="muted" aria-hidden="true" />
+                  </div>
                 </div>
               </article>
             </Link>

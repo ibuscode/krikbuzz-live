@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { MessageCircle, Send, ArrowDown } from "lucide-react";
 import { api } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useCountdown } from "../hooks/useCountdown";
@@ -8,6 +9,10 @@ import ErrorState from "./ErrorState";
 import Spinner from "./Spinner";
 
 const MAX_LEN = 500;
+
+function avatarHue(name = "Fan") {
+  return [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 0);
+}
 
 function formatTime(iso) {
   if (!iso) return "";
@@ -101,55 +106,80 @@ export default function Chat({ matchId, messages = [], loaded = false, error = n
   return (
     <section className="card chat-wrap" aria-label="Fan chat">
       <div className="card-title">
-        <h2>Fan chat</h2>
-        <span className="muted" style={{ fontSize: "0.8rem", fontWeight: 600 }}>
-          {messages.length} messages
-        </span>
+        <h2>
+          <MessageCircle size={18} className="card-title-icon" aria-hidden="true" />
+          Fan chat
+        </h2>
+        <span className="card-pill">{messages.length}</span>
       </div>
 
       {error ? (
         <ErrorState message={error.message || "Could not load chat."} onRetry={onRetry} />
       ) : (
-        <div
-          ref={logRef}
-          className="chat-log"
-          role="log"
-          aria-live="polite"
-          aria-label="Chat messages"
-          onScroll={handleScroll}
-        >
-          {!loaded ? (
-            <div style={{ margin: "auto" }}>
-              <Spinner label="Loading messages..." />
-            </div>
-          ) : messages.length === 0 ? (
-            <EmptyState title="Be the first to say something" description="Cheer on your team." />
-          ) : (
-            messages.map((m) => {
-              const sender = m.name ?? m.user ?? "Fan";
-              const isMe = user && (m.userId === user.id || sender === user.name);
-              return (
-                <article key={m.id} className="chat-msg">
-                  <div className="chat-msg-head">
-                    <span className="chat-msg-name">
-                      {sender}
-                      {isMe ? " (you)" : ""}
-                    </span>
-                    <time dateTime={m.createdAt}>{formatTime(m.createdAt)}</time>
+        <div className="chat-log-container">
+          <div
+            ref={logRef}
+            className="chat-log"
+            role="log"
+            aria-live="polite"
+            aria-label="Chat messages"
+            onScroll={handleScroll}
+          >
+            {!loaded ? (
+              <div style={{ margin: "auto" }}>
+                <Spinner label="Loading messages..." />
+              </div>
+            ) : messages.length === 0 ? (
+              <EmptyState
+                icon="chat"
+                title="Be the first to cheer"
+                description="Share your reaction to every boundary and wicket."
+              />
+            ) : (
+              messages.map((m) => {
+                const sender = m.name ?? m.user ?? "Fan";
+                const isMe = user && (m.userId === user.id || sender === user.name);
+                return (
+                  <div key={m.id} className={`chat-row${isMe ? " chat-row--mine" : ""}`}>
+                    {!isMe ? (
+                      <span
+                        className="chat-avatar"
+                        style={{ background: `hsl(${avatarHue(sender)} 55% 38%)` }}
+                        aria-hidden="true"
+                      >
+                        {sender[0]?.toUpperCase() || "F"}
+                      </span>
+                    ) : null}
+                    <article className={`chat-bubble${isMe ? " chat-bubble--mine" : ""}`}>
+                      <div className="chat-bubble-meta">
+                        <span className="chat-bubble-name">
+                          {sender}
+                          {isMe ? " (you)" : ""}
+                        </span>
+                        <time className="chat-bubble-time" dateTime={m.createdAt}>
+                          {formatTime(m.createdAt)}
+                        </time>
+                      </div>
+                      <p className="chat-bubble-text">{m.text}</p>
+                    </article>
                   </div>
-                  <p className="chat-msg-text">{m.text}</p>
-                </article>
-              );
-            })
-          )}
+                );
+              })
+            )}
+          </div>
+
+          {hasUnread ? (
+            <button
+              type="button"
+              className="btn btn-sm btn-primary chat-new-pill"
+              onClick={scrollToBottom}
+            >
+              <ArrowDown size={14} aria-hidden="true" />
+              New messages
+            </button>
+          ) : null}
         </div>
       )}
-
-      {hasUnread ? (
-        <button type="button" className="btn btn-sm btn-primary chat-new-btn" onClick={scrollToBottom}>
-          New messages
-        </button>
-      ) : null}
 
       {!token ? (
         <p className="muted" style={{ marginBottom: 0, fontSize: "0.9rem" }}>
@@ -190,19 +220,26 @@ export default function Chat({ matchId, messages = [], loaded = false, error = n
               ) : cooldown > 0 ? (
                 `Wait ${cooldown}s`
               ) : (
-                "Send"
+                <>
+                  <Send size={14} aria-hidden="true" />
+                  Send
+                </>
               )}
             </button>
           </div>
 
           {cooldown > 0 ? (
-            <p className="alert alert-warn" role="status" style={{ marginBottom: 0 }}>
+            <p className="alert alert-warn notice-slide" role="status" style={{ marginBottom: 0 }}>
               Slow down, you can send again in {cooldown} s.
             </p>
           ) : null}
 
           {notice ? (
-            <p className={`alert alert-${noticeKind}`} role="alert" style={{ marginBottom: 0 }}>
+            <p
+              className={`alert alert-${noticeKind} notice-slide`}
+              role="alert"
+              style={{ marginBottom: 0 }}
+            >
               {notice}
             </p>
           ) : null}

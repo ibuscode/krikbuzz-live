@@ -1,7 +1,9 @@
 import { useState, useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { Sparkles, Mic, MicOff, Volume2, ShieldCheck, Send } from "lucide-react";
 import { api } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { useTypewriter } from "../hooks/useTypewriter";
 import Spinner from "./Spinner";
 
 const SUGGESTIONS = [
@@ -15,13 +17,15 @@ export default function AskMatch({ matchId }) {
   const { token } = useAuth();
   const location = useLocation();
   const [question, setQuestion] = useState("");
-  const [status, setStatus] = useState("idle"); // idle | loading | done | error
+  const [status, setStatus] = useState("idle");
   const [answer, setAnswer] = useState("");
   const [lastAsked, setLastAsked] = useState("");
   const [error, setError] = useState("");
   const [history, setHistory] = useState([]);
   const [listening, setListening] = useState(false);
   const recognitionRef = useRef(null);
+
+  const typedAnswer = useTypewriter(status === "done" ? answer : "", 28);
 
   const SpeechRecognition =
     typeof window !== "undefined"
@@ -91,7 +95,12 @@ export default function AskMatch({ matchId }) {
 
   return (
     <section className="card" aria-label="Ask the match">
-      <h2 className="card-title">Ask the match</h2>
+      <div className="card-title">
+        <h2>
+          <Sparkles size={18} className="card-title-icon" aria-hidden="true" />
+          Ask the match
+        </h2>
+      </div>
 
       {!token ? (
         <p className="muted" style={{ marginBottom: 0 }}>
@@ -102,19 +111,22 @@ export default function AskMatch({ matchId }) {
         </p>
       ) : (
         <>
-          <div className="suggestion-chips" aria-label="Suggested questions">
-            {SUGGESTIONS.map((s) => (
-              <button
-                key={s}
-                type="button"
-                className="chip-btn"
-                disabled={status === "loading"}
-                onClick={() => ask(s)}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
+          {history.length === 0 ? (
+            <div className="suggestion-chips" aria-label="Suggested questions">
+              {SUGGESTIONS.map((s, idx) => (
+                <button
+                  key={s}
+                  type="button"
+                  className="chip-btn"
+                  style={{ animationDelay: `${idx * 60}ms` }}
+                  disabled={status === "loading"}
+                  onClick={() => ask(s)}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          ) : null}
 
           <form className="form-stack" onSubmit={handleSubmit}>
             <div className="field">
@@ -132,13 +144,17 @@ export default function AskMatch({ matchId }) {
                 {SpeechRecognition ? (
                   <button
                     type="button"
-                    className="btn btn-sm"
+                    className={`btn btn-sm mic-btn${listening ? " mic-btn--listening" : ""}`}
                     onClick={startVoice}
                     aria-pressed={listening}
                     aria-label={listening ? "Stop voice input" : "Ask by voice"}
                     title={listening ? "Stop listening" : "Voice input"}
                   >
-                    {listening ? "Stop" : "Mic"}
+                    {listening ? (
+                      <MicOff size={18} aria-hidden="true" />
+                    ) : (
+                      <Mic size={18} aria-hidden="true" />
+                    )}
                   </button>
                 ) : null}
                 <button
@@ -146,7 +162,8 @@ export default function AskMatch({ matchId }) {
                   className="btn btn-primary"
                   disabled={status === "loading" || !question.trim()}
                 >
-                  Ask
+                  <Send size={15} aria-hidden="true" />
+                  <span>Ask</span>
                 </button>
               </div>
             </div>
@@ -159,13 +176,28 @@ export default function AskMatch({ matchId }) {
           ) : null}
 
           {status === "done" && answer ? (
-            <div className="ask-answer" role="status" aria-live="polite">
-              <p style={{ margin: "0 0 6px", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+            <div className="ask-answer">
+              <p
+                aria-hidden="true"
+                style={{ margin: "0 0 8px", whiteSpace: "pre-wrap", wordBreak: "break-word" }}
+              >
+                {typedAnswer}
+              </p>
+              <p className="visually-hidden" role="status" aria-live="polite">
                 {answer}
               </p>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <span className="muted" style={{ fontSize: "0.78rem" }}>
-                  Answers come only from this match&apos;s recorded data.
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: 8,
+                  flexWrap: "wrap",
+                }}
+              >
+                <span className="ask-source-label">
+                  <ShieldCheck size={14} aria-hidden="true" />
+                  Answered from match data
                 </span>
                 {canSpeak ? (
                   <button
@@ -173,6 +205,7 @@ export default function AskMatch({ matchId }) {
                     className="btn btn-sm btn-ghost"
                     onClick={() => speakAnswer(answer)}
                   >
+                    <Volume2 size={15} aria-hidden="true" />
                     Read aloud
                   </button>
                 ) : null}
