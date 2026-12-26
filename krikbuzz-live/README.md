@@ -104,6 +104,29 @@ node test-ws.js "ws://localhost:8080/ws?matchId=demo&since=0" 50 30000
 3. **Postgres writes & chat volume**: Fan chat can easily exceed ball write volume. *Fix*: queue and batch-insert chat messages, shard by match.
 4. **LLM cost & rate limits**: Commentary scales O(1) per ball (not per fan), but moderation is per message. *Fix*: stronger local filters, async queues, cheaper models, and response caching.
 
+## Deploy to Railway
+
+The repo includes a multi-stage [Dockerfile](Dockerfile) (builds React frontend + Spring Boot backend into one non-root Alpine JRE image serving both on the same origin, with automatic `wss://` WebSockets), [.dockerignore](.dockerignore) (excludes `.env`, `node_modules`, `target`), and [railway.toml](railway.toml) (healthcheck on `/api/health`).
+
+1. **Push to GitHub** (verify `.env` is NOT committed — it's listed in `.gitignore`).
+2. **Create a Railway project** → Add a **PostgreSQL** service → Add a service **from your GitHub repo**.
+3. **Set Variables** on the app service:
+   - `PGHOST=${{Postgres.PGHOST}}`
+   - `PGPORT=${{Postgres.PGPORT}}`
+   - `PGDATABASE=${{Postgres.PGDATABASE}}`
+   - `PGUSER=${{Postgres.PGUSER}}`
+   - `PGPASSWORD=${{Postgres.PGPASSWORD}}`
+   - `JWT_SECRET=<random 32+ char string>`
+   - `ADMIN_EMAIL=<your admin email>`
+   - `ADMIN_PASSWORD=<strong password>`
+   - `LLM_API_KEY=<your Groq API key>`
+   - *(Optional)* `CORS_ALLOWED_ORIGINS=https://your-frontend.vercel.app` if hosting the frontend separately.
+4. **Generate a public domain** in Railway → Settings → Networking → Generate Domain.
+5. **Verify**:
+   - `https://<your-domain>/api/health` returns `{"status":"ok"}`
+   - `https://<your-domain>/` loads the live React app
+   - `node test-ws.js "wss://<your-domain>/ws?matchId=demo&since=0" 50 30000`
+
 ## Tests
 
 ```bash
