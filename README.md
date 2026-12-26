@@ -4,14 +4,14 @@ A real-time cricket match centre. Fans get a live scoreboard, a ball-by-ball fee
 
 A built-in simulator keeps a demo match (`id = demo`) live around the clock, so the app always has something happening.
 
-- **Live app:** `<your-railway-url>`
-- **API base:** `<your-railway-url>/api`
+- **Live app:** `https://krikbuzz-live-production-073778b3.up.railway.app/match/demo`
+- **API base:** `https://krikbuzz-live-production-073778b3.up.railway.app/match/demo/api`
 - **WebSocket:** `wss://<your-railway-host>/ws?matchId=demo&since=0`
 - **Demo accounts:**
 
   | Role | Email | Password |
   |---|---|---|
-  | Admin | `admin@krikbuzz.com` | `<set-via-ADMIN_PASSWORD>` |
+  | Admin | `admin@krikbuzz.com` | `Admin@12345` |
   | Fan | sign up in the app | your choice |
 
 ---
