@@ -152,7 +152,7 @@ All settings live in `src/main/resources/application.properties` and can be over
 | `JWT_SECRET` | dev placeholder | HMAC signing key (at least 32 characters in production) |
 | `JWT_EXPIRY_MINUTES` | `1440` | Token lifetime in minutes (24 hours) |
 | `ADMIN_EMAIL` | `admin@krikbuzz.com` | Seeded admin account email |
-| `ADMIN_PASSWORD` | dev placeholder | Seeded admin account password (change in production) |
+| `ADMIN_PASSWORD` | Admin@12345 | Seeded admin account password (change in production) |
 | `LLM_API_KEY` | empty | Groq API key. If empty, commentary falls back to templates, moderation uses the local blocklist, and Ask uses deterministic DB queries only |
 | `LLM_BASE_URL` | `https://api.groq.com/openai/v1` | OpenAI-compatible chat completions base URL |
 | `LLM_MODEL` | `llama-3.1-8b-instant` | LLM model name |
